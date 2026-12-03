@@ -4,6 +4,10 @@ El apartado `/cotizador` permite preparar presupuestos con productos buscados po
 
 ## Guardado y recuperación
 
+El vendedor y el correo de contacto se completan con la cuenta activa: el nombre registrado en el acceso o en el perfil de autenticación. Franco aparece como Franco Ruz y los demás usuarios con su propio nombre; no se reutiliza un vendedor fijo. Limpiar o duplicar toma los datos de la cuenta actual. Al abrir una cotización guardada se conserva el vendedor y el contacto del documento original. Ambos campos siguen siendo editables.
+
+Guardar e Imprimir / PDF quedan visibles; Compartir agrupa WhatsApp y Excel; Más reúne duplicar, limpiar, recuperación y eliminación. Abrir cotización guardada despliega la búsqueda y la lista. La compra tiene su propio botón junto al aviso de descuento de stock. Los controles y totales se adaptan al ancho disponible.
+
 Guardar muestra si la cotización quedó en la nube o solamente en este equipo. El autoguardado intenta conservar cambios cada 30 segundos; si falla también la copia local se muestra el error. Los cambios durante un guardado permanecen pendientes. Hay confirmación antes de limpiar o cargar otra cotización con cambios pendientes y aviso al cerrar la ventana. No sustituye guardar antes de navegar a otra sección de la aplicación.
 
 Las copias locales se separan por cuenta. Recuperar anteriores permite importar explícitamente las copias del formato local anterior, que compartían el navegador; no elimina los originales ni las sube automáticamente a la nube. Cargar consulta la nube y conserva una copia local más reciente cuando corresponde. Los usuarios de consulta pueden preparar y guardar copias locales; solo los editores guardan o eliminan en la nube. Las reglas actualizadas de `firestore.rules` deben desplegarse para aplicar esa restricción en producción.

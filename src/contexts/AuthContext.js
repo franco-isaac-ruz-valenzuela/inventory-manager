@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { auth, db } from '../lib/firebase';
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { getQuotationSellerName } from '../lib/quotationIdentity';
 import {
   signInWithEmailAndPassword,
   signOut,
@@ -94,6 +95,7 @@ export function AuthProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [accessError, setAccessError] = useState('');
+  const [authorizedProfileName, setAuthorizedProfileName] = useState('');
 
   function login(email, password) {
     setAccessError('');
@@ -109,6 +111,7 @@ export function AuthProvider({ children }) {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       const version = ++generation;
       setCurrentUser(null);
+      setAuthorizedProfileName('');
       setLoading(true);
       try {
         if (user && !checkCanEdit(user)) {
@@ -119,6 +122,7 @@ export function AuthProvider({ children }) {
             await signOut(auth);
             return;
           }
+          if (version === generation) setAuthorizedProfileName(String(membership.data().name || '').trim());
         }
         if (version === generation) setCurrentUser(user);
       } catch {
@@ -138,6 +142,8 @@ export function AuthProvider({ children }) {
       if (!snapshot.exists() || snapshot.data().enabled !== true) {
         setAccessError('El administrador revocó el acceso de esta cuenta.');
         signOut(auth).catch(() => setCurrentUser(null));
+      } else {
+        setAuthorizedProfileName(String(snapshot.data().name || '').trim());
       }
     }, () => {
       setAccessError('No se pudo verificar la autorización. Vuelve a iniciar sesión.');
@@ -152,6 +158,7 @@ export function AuthProvider({ children }) {
   const value = {
     currentUser,
     userDisplayName,
+    quotationSellerName: getQuotationSellerName(currentUser, authorizedProfileName),
     userInitial,
     canEdit,
     role,

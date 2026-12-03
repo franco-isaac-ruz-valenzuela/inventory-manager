@@ -287,6 +287,93 @@
   margin: 8px 0 0 18px;
 }
 
+/* Cotización: acciones principales, edición y cierre de venta. */
+.quote-unified-shell { container: quotation / inline-size; }
+.quote-unified-bar { padding: 20px; gap: 16px; }
+.quote-toolbar-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+.quote-page-title { margin: 0; font-size: 24px; line-height: 1.25; letter-spacing: -.025em; }
+.quote-page-intro p { margin: 6px 0 0; color: var(--text-secondary); font-size: 13px; }
+.quote-primary-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.quote-primary-actions .btn, .quote-lookup-group .btn, .quotation-actions .btn { min-height: 40px; padding: 10px 14px; font-size: 13px; border-radius: 8px; white-space: nowrap; gap: 8px; }
+.quote-primary-actions .btn-primary { background: #426a9d; border: 1px solid #658ec1; color: white; }
+.quote-action-menu { position: relative; }
+.quote-action-menu > summary { list-style: none; cursor: pointer; user-select: none; }
+.quote-action-menu > summary::-webkit-details-marker, .quote-saved-panel > summary::-webkit-details-marker { display: none; }
+.quote-action-menu[open] > summary { border-color: #658ec1; background: rgba(101,142,193,.15); }
+.quote-action-menu > summary:focus-visible, .quote-saved-panel > summary:focus-visible { outline: 2px solid #93c5fd; outline-offset: 3px; }
+.quote-menu-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 50; width: 240px; padding: 6px; border-radius: 12px; border: 1px solid #424a55; background: #23282f; box-shadow: 0 14px 36px #0006; }
+.quote-menu-panel button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 42px; padding: 10px 12px; border: 0; border-radius: 7px; background: transparent; color: #e2e8f0; text-align: left; font: inherit; font-size: 13px; cursor: pointer; }
+.quote-menu-panel button:hover:not(:disabled) { background: #ffffff0e; }
+.quote-menu-panel .quote-menu-danger { color: #fca5a5; border-top: 1px solid #ffffff12; border-radius: 0 0 7px 7px; }
+.quote-saved-panel { border: 1px solid var(--border-color); border-radius: 9px; background: #ffffff02; }
+.quote-saved-panel > summary { display: flex; align-items: center; gap: 9px; padding: 12px 14px; color: var(--text-secondary); font-size: 12px; font-weight: 500; cursor: pointer; list-style: none; }
+.quote-saved-panel > summary > span { padding: 2px 7px; border-radius: 5px; background: #ffffff0b; font-size: 11px; }
+.quote-saved-panel > summary > i:last-child { margin-left: auto; font-size: 10px; }
+.quote-saved-panel[open] > summary > i:last-child { transform: rotate(180deg); }
+.quote-saved-panel .quote-lookup-group { padding: 0 14px 14px; gap: 12px; }
+.quote-lookup-search { display: flex; flex: 1; gap: 8px; min-width: 240px; }
+.quote-lookup-search .quote-lookup-input { flex: 1; width: 100%; min-width: 0; }
+.quote-saved-select { flex: 1; max-width: none; min-width: 200px; }
+.quote-empty-library { flex: 1; color: var(--text-muted); font-size: 12px; margin: 0; }
+.quote-toolbar-secondary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: start; }
+.quote-products-tools { order: -1; min-width: 0; }
+.quote-client-tools { max-width: 300px; padding-left: 24px; border-left: 1px solid var(--border-color); }
+.quote-section-label { margin: 0 0 10px; color: var(--text-secondary); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.quotation-actions { min-width: 0; display: grid; grid-template-columns: minmax(170px, 1fr) auto; gap: 8px; }
+.quotation-search-wrap { min-width: 0; }
+.quotation-search-wrap .form-input { width: 100%; min-height: 40px; padding-left: 12px; font-size: 13px; }
+.quotation-actions .quote-select-sku { display: none; }
+.quotation-actions > .btn { align-self: start; }
+.quotation-sii-bar { gap: 6px; max-width: 300px; }
+.quotation-sii-bar .btn { min-height: 40px; font-size: 12px; border-radius: 8px; padding: 9px 12px; }
+.quotation-sector-badge { padding: 6px 9px; font-size: 11px; flex-basis: 100%; border: 0; background: transparent; }
+.quotation-sector-badge strong { color: var(--text-secondary); font-weight: 500; }
+.quote-toolbar-footer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(440px, 1.1fr); gap: 20px; align-items: center; padding: 16px 0; border-top: 1px solid var(--border-color); border-bottom: 1px solid var(--border-color); }
+.quote-discount-strip { border: 0; padding: 0; gap: 6px; }
+.quote-discount-label { flex-basis: 100%; margin-bottom: 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.quote-discount-chip { min-height: 36px; padding: 7px 10px; }
+.quote-discount-custom { width: 62px; padding: 8px; min-height: 36px; font-size: 12px; }
+.quote-discount-strip > .btn { min-height: 36px; padding: 8px 12px; font-size: 12px; border-radius: 8px; }
+.quote-live-totals { display: grid; grid-template-columns: .55fr 1fr 1fr 1.2fr; align-items: stretch; gap: 8px; }
+.quote-live-pill { display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 11px 12px; min-width: 0; border: 1px solid var(--border-color); border-radius: 9px; }
+.quote-live-label { font-size: 10px; font-weight: 500; color: var(--text-secondary); }
+.quote-live-pill > strong { font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.quote-live-total { background: rgba(101,142,193,.12); border-color: #658ec155; }
+.quote-live-total > strong { color: #bbd7fc; }
+.quote-completion-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.quote-completion-row p { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 11px; color: var(--text-muted); }
+.quote-purchase-button { min-height: 38px; padding: 9px 13px; border: 1px solid #547563; color: #b7d6c4; background: #273a3038; font-size: 12px; border-radius: 8px; white-space: nowrap; }
+.quote-save-status { padding-top: 0; border-top: 0; font-size: 11px; }
+@container quotation (max-width: 800px) {
+  .quote-toolbar-header { align-items: flex-start; }
+  .quote-toolbar-footer { grid-template-columns: 1fr; gap: 16px; }
+  .quote-discount-label { flex-basis: auto; margin: 0 6px 0 0; }
+  .quote-live-totals { grid-template-columns: .6fr 1fr 1fr 1.2fr; }
+}
+@container quotation (max-width: 680px) {
+  .quote-unified-bar { padding: 16px; gap: 18px; }
+  .quote-primary-actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+  .quote-primary-actions > .btn, .quote-action-menu > summary { width: 100%; justify-content: center; }
+  .quote-action-menu:first-of-type .quote-menu-panel { left: 0; right: auto; }
+  .quote-toolbar-secondary { grid-template-columns: 1fr; gap: 18px; }
+  .quote-client-tools { max-width: none; border-left: 0; padding: 0; }
+  .quotation-actions { grid-template-columns: minmax(0, 1fr) auto; }
+  .quotation-sii-bar { max-width: none; }
+  .quotation-sector-badge { flex-basis: auto; }
+  .quote-lookup-search { min-width: 0; flex-basis: 100%; }
+  .quote-saved-select { min-width: 0; width: 100%; }
+  .quote-empty-library { flex-basis: 100%; }
+  .quote-completion-row { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .quote-purchase-button { width: 100%; justify-content: center; }
+  .quote-live-pill { padding: 10px 8px; gap: 6px; }
+  .quote-live-pill > strong { font-size: 13px; }
+}
+@container quotation (max-width: 480px) {
+  .quote-live-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .quote-live-pill { padding: 12px; }
+  .quote-live-pill > strong { font-size: 15px; }
+}
+
 /* ============================================
    WHITE PAPER QUOTATION SHEET
    ============================================ */

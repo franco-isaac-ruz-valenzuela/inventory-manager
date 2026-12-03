@@ -5,6 +5,9 @@ no se inventan versiones retroactivas.
 
 ## 2026-12-03 — Confiabilidad del cotizador
 
+- Barra de acciones reorganizada con menús para compartir y opciones secundarias, totales separados y distribución adaptable.
+- Vendedor y correo por cuenta; los documentos guardados conservan su autor, y nuevos/duplicados usan la identidad activa.
+
 - Comprobante atómico por número de cotización para evitar compras duplicadas y control de permisos en las acciones de compra.
 - Estado visible de guardado local/nube, autoguardado estable, copias locales por cuenta y recuperación explícita del formato anterior.
 - Impresión sin cambios de número; validación de exportaciones, descuentos coherentes en filas nuevas y aviso de totales provisionales.

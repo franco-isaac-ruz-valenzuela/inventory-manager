@@ -3,6 +3,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 const source = fs.readFileSync('src/lib/quotation.js', 'utf8');
 const { normalizeRut, classifyActivities, incrementQuoteNumber, buildPurchaseChanges, buildWhatsAppQuoteText, quotationLineTotals, quotationTotals, quotationReceiptNumber, validateQuoteNumber } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+
+test('quotation seller follows the authenticated account and its registered name', async () => {
+  const identity = fs.readFileSync('src/lib/quotationIdentity.js', 'utf8');
+  const { getQuotationSellerName } = await import('data:text/javascript;base64,' + Buffer.from(identity).toString('base64'));
+  assert.equal(getQuotationSellerName({ uid: 'TadrO5T20Ka4g1vRUfDZBeNl5q22', email: 'franco.ruz.valenzuela@gmail.com' }), 'Franco Ruz');
+  assert.equal(getQuotationSellerName({ uid: 'alvaro', email: 'alvaro.perez@example.com' }, 'Álvaro Pérez'), 'Álvaro Pérez');
+  assert.equal(getQuotationSellerName({ uid: 'alvaro', displayName: 'Álvaro', email: 'alvaro@example.com' }), 'Álvaro');
+  assert.equal(getQuotationSellerName({ uid: 'other', email: 'ana.lopez@example.com' }), 'Ana Lopez');
+  assert.equal(getQuotationSellerName({ uid: 'M5qscStYVWcZsm1gSFF2sMmN3Ek1', displayName: 'Jefe de Bodega', email: 'msilva@leker.cl' }), 'Marcial Silva');
+  assert.equal(getQuotationSellerName(null), '');
+});
 test('RUT checks digit and rejects malformed input', () => {
   assert.equal(normalizeRut('12.345.678-5'), '12345678-5');
   assert.equal(normalizeRut('123456785'), '12345678-5');

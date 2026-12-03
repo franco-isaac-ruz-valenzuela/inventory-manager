@@ -114,7 +114,7 @@ function LekerLogo() {
 }
 
 export default function CotizadorPage() {
-  const { currentUser, canEdit } = useAuth();
+  const { currentUser, canEdit, quotationSellerName } = useAuth();
   const lookup = useRef(null);
   const { toasts, show: showToast, dismiss: dismissToast } = useToasts();
   const autoSaveTimer = useRef(null);
@@ -137,7 +137,11 @@ export default function CotizadorPage() {
   // Document header & metadata
   const [quoteNumber, setQuoteNumber] = useState('10262');
   const [quoteDate, setQuoteDate] = useState(todayFormatted);
-  const [sellerName, setSellerName] = useState('Marcial Silva V');
+  const [sellerName, setSellerName] = useState(quotationSellerName || '');
+  const sellerNameSource = useRef('account');
+  useEffect(() => {
+    if (sellerNameSource.current === 'account') setSellerName(quotationSellerName || '');
+  }, [currentUser?.uid, quotationSellerName]);
   const [companyRut, setCompanyRut] = useState('76.324.634-5');
   const [validityDays, setValidityDays] = useState('03');
 
@@ -153,7 +157,11 @@ export default function CotizadorPage() {
   // Footer contact details
   const [contactPhone, setContactPhone] = useState(':+56934006305');
   const [contactAddress, setContactAddress] = useState('Pasaje 2  N°404  Parque Industrial - Puerto Montt');
-  const [contactEmail, setContactEmail] = useState('msilva@leker.cl');
+  const [contactEmail, setContactEmail] = useState(currentUser?.email || '');
+  const contactEmailSource = useRef('account');
+  useEffect(() => {
+    if (contactEmailSource.current === 'account') setContactEmail(currentUser?.email || '');
+  }, [currentUser?.uid, currentUser?.email]);
   const [contactWeb, setContactWeb] = useState('https://www.lekerchile.cl');
 
   // Inventory & quotation items
@@ -309,6 +317,10 @@ export default function CotizadorPage() {
   const clearDraft = () => {
     if (buying || saving.current) return;
     if (isDirty.current && !window.confirm('Hay cambios sin guardar. ¿Limpiar la cotización?')) return;
+    sellerNameSource.current = 'account';
+    setSellerName(quotationSellerName || '');
+    contactEmailSource.current = 'account';
+    setContactEmail(currentUser?.email || '');
     lookup.current?.abort(); lookup.current = null; setSiiLoading(false);
     setRut('');
     setCustomer('');
@@ -435,7 +447,8 @@ export default function CotizadorPage() {
     lookup.current?.abort(); lookup.current = null; setSiiLoading(false);
     setQuoteNumber(data.quoteNumber || '');
     setQuoteDate(data.quoteDate || todayFormatted());
-    setSellerName(data.sellerName || 'Marcial Silva V');
+    sellerNameSource.current = data.sellerName ? 'saved' : 'account';
+    setSellerName(data.sellerName || quotationSellerName || '');
     setCompanyRut(data.companyRut || '76.324.634-5');
     setValidityDays(data.validityDays || '03');
     setRut(data.rut || '');
@@ -447,7 +460,8 @@ export default function CotizadorPage() {
     setNotes(data.notes || '');
     setContactPhone(data.contactPhone || ':+56934006305');
     setContactAddress(data.contactAddress || 'Pasaje 2  N°404  Parque Industrial - Puerto Montt');
-    setContactEmail(data.contactEmail || 'msilva@leker.cl');
+    contactEmailSource.current = data.contactEmail ? 'saved' : 'account';
+    setContactEmail(data.contactEmail || currentUser?.email || '');
     setContactWeb(data.contactWeb || 'https://www.lekerchile.cl');
     setItems(Array.isArray(data.items) && data.items.length ? data.items : [createEmptyItem()]);
     setSiiData(null);
@@ -568,6 +582,10 @@ export default function CotizadorPage() {
 
   const duplicateQuote = () => {
     if (buying || saving.current) return;
+    sellerNameSource.current = 'account';
+    setSellerName(quotationSellerName || '');
+    contactEmailSource.current = 'account';
+    setContactEmail(currentUser?.email || '');
     let nextNum = incrementQuoteNumber(String(quoteNumber ?? '').trim() || '10262');
     const used = new Set(savedQuotes.map(quote => quote.quoteNumber));
     while (used.has(nextNum)) nextNum = incrementQuoteNumber(nextNum);
@@ -749,81 +767,55 @@ export default function CotizadorPage() {
       {/* ───── TOOLBAR ───── */}
       <div className="quote-unified-shell">
         <div className="quote-unified-bar quotation-controls">
-          {/* Row 1: Title + Quote search + Saved dropdown + Action buttons */}
-          <div className="quote-toolbar-row">
-            <div className="quote-toolbar-left">
+          <div className="quote-toolbar-header">
+            <div className="quote-page-intro">
               <h1 className="quote-page-title">Cotizador</h1>
-              <div className="quote-lookup-group">
-                <input
-                  type="text"
-                  className="form-input quote-lookup-input"
-                  aria-label="Buscar cotización por número"
-                  placeholder="N° cotización…"
-                  value={quoteSearch}
-                  onChange={e => setQuoteSearch(e.target.value)}
-                  onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); loadQuoteByNumber(); } }}
-                />
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => loadQuoteByNumber()}>
-                  <i className="bi bi-search" /> Buscar
-                </button>
-                {savedQuotes.length > 0 && (
-                  <select
-                    className="form-input quote-saved-select"
-                    aria-label="Cotizaciones guardadas"
-                    value=""
-                    onChange={e => { if (e.target.value) loadQuoteByNumber(e.target.value); }}
-                  >
-                    <option value="">Guardadas ({savedQuotes.length})…</option>
-                    {savedQuotes.map(q => (
-                      <option key={q.quoteNumber} value={q.quoteNumber}>
-                        N° {q.quoteNumber} — {q.customer || q.rut || q.quoteDate}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
+              <p>Prepara el presupuesto y compártelo con tu cliente.</p>
             </div>
-            <div className="quote-toolbar-right">
-              <div className="quote-btn-group">
-                <button type="button" className="btn btn-ghost" onClick={importLegacyQuotes} title="Recuperar cotizaciones guardadas antes de esta actualización"><i className="bi bi-archive" /> Recuperar anteriores</button>
-                <button type="button" className="btn btn-ghost" onClick={() => saveQuote()} title="Ctrl+S">
-                  <i className="bi bi-floppy" /> Guardar
-                </button>
-                {isCurrentQuoteSaved && canEdit && (
-                  <button type="button" className="btn btn-ghost btn-danger-ghost" onClick={() => deleteSavedQuote()}>
-                    <i className="bi bi-trash3" /> Borrar
-                  </button>
-                )}
-                <button type="button" className="btn btn-ghost" onClick={duplicateQuote} title="Duplicar cotización">
-                  <i className="bi bi-copy" /> Duplicar
-                </button>
-                <button type="button" className="btn btn-ghost" onClick={clearDraft} title="Ctrl+N">
-                  <i className="bi bi-eraser" /> Limpiar
-                </button>
-              </div>
-              <div className="quote-btn-divider" />
-              <div className="quote-btn-group">
-                <button type="button" className="btn btn-ghost" onClick={copyWhatsApp} disabled={!activeItems.length}>
-                  <i className="bi bi-whatsapp" /> WhatsApp
-                </button>
-                <button type="button" className="btn btn-ghost" onClick={handleExportExcel} disabled={!activeItems.length}>
-                  <i className="bi bi-file-earmark-spreadsheet" /> Excel
-                </button>
-              </div>
-              <div className="quote-btn-divider" />
-              <div className="quote-btn-group">
-                <button type="button" className="btn btn-accent" onClick={confirmPurchase} disabled={!canEdit || buying || purchaseApplied || !activeItems.length}>
-                  <i className="bi bi-cart-check" /> {buying ? 'Descontando…' : purchaseApplied ? 'Compra aplicada' : 'Confirmar compra'}
-                </button>
-                <button type="button" className="btn btn-primary" onClick={printQuote} title="Ctrl+P">
-                  <i className="bi bi-printer" /> Imprimir
-                </button>
-              </div>
+            <div className="quote-primary-actions" aria-label="Acciones de la cotización" onClick={event => {
+              if (event.target.closest('.quote-menu-panel button')) event.currentTarget.querySelectorAll('details[open]').forEach(menu => menu.removeAttribute('open'));
+            }} onKeyDown={event => {
+              if (event.key === 'Escape') { event.currentTarget.querySelectorAll('details[open]').forEach(menu => menu.removeAttribute('open')); }
+            }}>
+              <button type="button" className="btn btn-secondary" onClick={() => saveQuote()} disabled={buying} title="Ctrl+S">
+                <i className="bi bi-floppy" aria-hidden="true" /> Guardar
+              </button>
+              <button type="button" className="btn btn-primary" onClick={printQuote} title="Ctrl+P">
+                <i className="bi bi-printer" aria-hidden="true" /> Imprimir / PDF
+              </button>
+              <details className="quote-action-menu" name="quotation-actions">
+                <summary className="btn btn-secondary"><i className="bi bi-send" aria-hidden="true" /> Compartir <i className="bi bi-chevron-down" aria-hidden="true" /></summary>
+                <div className="quote-menu-panel">
+                  <button type="button" onClick={copyWhatsApp} disabled={!activeItems.length}><i className="bi bi-whatsapp" aria-hidden="true" /> Copiar para WhatsApp</button>
+                  <button type="button" onClick={handleExportExcel} disabled={!activeItems.length}><i className="bi bi-file-earmark-spreadsheet" aria-hidden="true" /> Descargar Excel</button>
+                </div>
+              </details>
+              <details className="quote-action-menu" name="quotation-actions">
+                <summary className="btn btn-secondary"><i className="bi bi-three-dots" aria-hidden="true" /> Más</summary>
+                <div className="quote-menu-panel">
+                  <button type="button" onClick={duplicateQuote} disabled={buying}><i className="bi bi-copy" aria-hidden="true" /> Duplicar cotización</button>
+                  <button type="button" onClick={clearDraft} disabled={buying}><i className="bi bi-eraser" aria-hidden="true" /> Limpiar borrador</button>
+                  <button type="button" onClick={importLegacyQuotes}><i className="bi bi-archive" aria-hidden="true" /> Recuperar anteriores</button>
+                  {isCurrentQuoteSaved && canEdit && <button type="button" className="quote-menu-danger" onClick={() => deleteSavedQuote()} disabled={buying}><i className="bi bi-trash3" aria-hidden="true" /> Eliminar cotización</button>}
+                </div>
+              </details>
             </div>
           </div>
 
+          <details className="quote-saved-panel">
+            <summary><i className="bi bi-folder2-open" aria-hidden="true" /> Abrir cotización guardada <span>{savedQuotes.length}</span><i className="bi bi-chevron-down" aria-hidden="true" /></summary>
+            <div className="quote-lookup-group">
+              <div className="quote-lookup-search">
+                <input type="text" className="form-input quote-lookup-input" aria-label="Buscar cotización por número" placeholder="N° de cotización" value={quoteSearch} onChange={e => setQuoteSearch(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); loadQuoteByNumber(); } }} />
+                <button type="button" className="btn btn-secondary" onClick={() => loadQuoteByNumber()}><i className="bi bi-search" aria-hidden="true" /> Buscar</button>
+              </div>
+              {savedQuotes.length > 0 ? <select className="form-input quote-saved-select" aria-label="Cotizaciones guardadas" value="" onChange={e => { if (e.target.value) loadQuoteByNumber(e.target.value); }}><option value="">Seleccionar cotización…</option>{savedQuotes.map(q => <option key={q.quoteNumber} value={q.quoteNumber}>N° {q.quoteNumber} — {q.customer || q.rut || q.quoteDate}</option>)}</select> : <p className="quote-empty-library">Aún no hay cotizaciones guardadas en esta cuenta.</p>}
+            </div>
+          </details>
+
           {/* Row 2: SII + Product search + Add row */}
           <div className="quote-toolbar-row quote-toolbar-secondary">
+            <div className="quote-client-tools"><h2 className="quote-section-label">Cliente · SII</h2>
             <div className="quotation-sii-bar">
               <button
                 type="button"
@@ -840,11 +832,13 @@ export default function CotizadorPage() {
               ) : (
                 <button type="button" className="btn btn-sm btn-secondary" disabled>SII ↗</button>
               )}
-              <span className="quotation-sector-badge" aria-live="polite">
+              {(activities || siiData) && <span className="quotation-sector-badge" aria-live="polite">
                 <strong>{classifyActivities(siiData?.activities || activities)}</strong>
-              </span>
+              </span>}
             </div>
 
+            </div>
+            <div className="quote-products-tools"><h2 className="quote-section-label">Productos</h2>
             <div className="quotation-actions">
               <div className="quotation-search-wrap">
                 <input
@@ -917,15 +911,17 @@ export default function CotizadorPage() {
               </select>
 
               <button type="button" className="btn btn-sm btn-secondary" onClick={() => addItem()}>
-                <i className="bi bi-plus-lg" /> Fila
+                <i className="bi bi-plus-lg" aria-hidden="true" /> Agregar fila
               </button>
             </div>
+          </div>
+
           </div>
 
           {/* Row 3: Global discount + live totals */}
           <div className="quote-toolbar-row quote-toolbar-footer">
             <div className="quote-discount-strip">
-              <span className="quote-discount-label">Dcto:</span>
+              <span className="quote-discount-label">Descuento</span>
               {['0', '40', '42', '45'].map(pct => (
                 <button
                   key={pct}
@@ -967,6 +963,11 @@ export default function CotizadorPage() {
                 <strong>{formatCompactCurrency(totals.total)}</strong>
               </span>
             </div>
+          </div>
+
+          <div className="quote-completion-row">
+            <p><i className="bi bi-box-seam" aria-hidden="true" /> Solo confirmar una compra descuenta stock.</p>
+            <button type="button" className="btn quote-purchase-button" onClick={confirmPurchase} disabled={!canEdit || buying || purchaseApplied || !activeItems.length}><i className="bi bi-cart-check" aria-hidden="true" /> {buying ? 'Descontando…' : purchaseApplied ? 'Compra aplicada' : 'Confirmar compra'}</button>
           </div>
 
           <div className="quote-save-status" role="status" aria-live="polite"><i className="bi bi-cloud-check" aria-hidden="true" /> {saveStatus}</div>
@@ -1042,7 +1043,7 @@ export default function CotizadorPage() {
                     type="text"
                     aria-label="Nombre del vendedor"
                     value={sellerName}
-                    onChange={e => setSellerName(e.target.value)}
+                    onChange={e => { sellerNameSource.current = 'custom'; setSellerName(e.target.value); }}
                   />
                 </div>
               </div>
@@ -1330,7 +1331,7 @@ export default function CotizadorPage() {
                       type="text"
                       aria-label="Correo de contacto"
                       value={contactEmail}
-                      onChange={e => setContactEmail(e.target.value)}
+                      onChange={e => { contactEmailSource.current = 'custom'; setContactEmail(e.target.value); }}
                     />
                   </span>
                   <span className="quote-contact-link-item">
