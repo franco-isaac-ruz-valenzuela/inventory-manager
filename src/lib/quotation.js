@@ -39,8 +39,18 @@ export function incrementQuoteNumber(value) {
   const match = text.match(/^(.*?)(\d+)$/);
   if (!match) return '1';
   const [, prefix, digits] = match;
-  const next = String(Number(digits) + 1).padStart(digits.length, '0');
+  const next = String(BigInt(digits) + 1n).padStart(digits.length, '0');
   return `${prefix}${next}`;
+}
+
+export function validateQuoteNumber(value) {
+  const number = String(value ?? '').trim();
+  if (!/^[\p{L}\p{N}_-]{1,40}$/u.test(number)) throw new Error('El número debe tener de 1 a 40 letras, números, guiones o guiones bajos.');
+  return number;
+}
+
+export function quotationReceiptNumber(value) {
+  return `COTIZACION-${validateQuoteNumber(value).toUpperCase()}`;
 }
 
 export function quotationLineTotals(item) {

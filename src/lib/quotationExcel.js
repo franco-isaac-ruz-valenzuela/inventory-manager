@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx-js-style';
-import { quotationLineTotals } from './quotation';
+import { quotationLineTotals, quotationTotals } from './quotation';
 
 export function exportQuotationToExcel({
   quoteNumber,
@@ -21,6 +21,8 @@ export function exportQuotationToExcel({
   items,
   totals,
 }) {
+  const activeItems = items.filter(item => String(item.sku || '').trim() || String(item.name || '').trim() || Number(item.price));
+  totals = quotationTotals(activeItems);
   const rows = [
     ['TODO TECHO / LEKER POLICARBONATO', '', '', '', '', 'N°', quoteNumber],
     [`RUT: ${companyRut}`, '', '', 'Especialistas en Policarbonato', '', 'Fecha:', quoteDate],
@@ -42,18 +44,7 @@ export function exportQuotationToExcel({
     const priceText = String(item?.price ?? '').trim();
     if (!sku && !name && (priceText === '' || Number(priceText) === 0)) continue;
 
-    let calc = { gross: 0, discountPct: 0, discountAmount: 0, net: 0 };
-    try {
-      calc = quotationLineTotals(item);
-    } catch {
-      const q = Number(String(item.quantity ?? '').replace(',', '.')) || 0;
-      const p = Number(item.price) || 0;
-      const d = Number(String(item.discount ?? '').replace(',', '.')) || 0;
-      calc.gross = Math.round(q * p);
-      calc.discountPct = d;
-      calc.discountAmount = Math.round(calc.gross * (d / 100));
-      calc.net = calc.gross - calc.discountAmount;
-    }
+    const calc = quotationLineTotals(item);
 
     rows.push([
       sku,
@@ -97,6 +88,7 @@ export function exportQuotationToExcel({
   }
 
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, `Cotizacion_${quoteNumber || 'Borrador'}`);
+  const sheetName = `Cotizacion_${quoteNumber || 'Borrador'}`.replace(/[\\/?*\[\]:]/g, '_').slice(0, 31);
+  XLSX.utils.book_append_sheet(wb, ws, sheetName);
   XLSX.writeFile(wb, `Cotizacion_${String(quoteNumber || 'borrador').replace(/[^a-zA-Z0-9_-]/g, '_')}.xlsx`);
 }

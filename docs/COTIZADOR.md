@@ -1,6 +1,18 @@
 # Cotizador
 
-El apartado `/cotizador` permite preparar un borrador con productos del inventario (buscados u ordenados por código SKU o nombre, usando el código como campo principal y la descripción como campo opcional) o ingresados manualmente, precios netos en CLP, cantidades, IVA del 19% y total. Los precios se ingresan manualmente; no existen tarifas diferenciadas configuradas para los giros. No descuenta existencias ni escribe registros en Firestore. El borrador se conserva solamente mientras el apartado está abierto. Para conservarlo, usar Imprimir / guardar PDF.
+El apartado `/cotizador` permite preparar presupuestos con productos buscados por SKU o nombre, catálogo de precios netos en CLP, descuentos por línea, IVA del 19% y total. Los valores se pueden editar. El descuento seleccionado se aplica a productos nuevos y el botón Aplicar lo extiende a las filas existentes. El giro del cliente no modifica automáticamente los precios.
+
+## Guardado y recuperación
+
+Guardar muestra si la cotización quedó en la nube o solamente en este equipo. El autoguardado intenta conservar cambios cada 30 segundos; si falla también la copia local se muestra el error. Los cambios durante un guardado permanecen pendientes. Hay confirmación antes de limpiar o cargar otra cotización con cambios pendientes y aviso al cerrar la ventana. No sustituye guardar antes de navegar a otra sección de la aplicación.
+
+Las copias locales se separan por cuenta. Recuperar anteriores permite importar explícitamente las copias del formato local anterior, que compartían el navegador; no elimina los originales ni las sube automáticamente a la nube. Cargar consulta la nube y conserva una copia local más reciente cuando corresponde. Los usuarios de consulta pueden preparar y guardar copias locales; solo los editores guardan o eliminan en la nube. Las reglas actualizadas de `firestore.rules` deben desplegarse para aplicar esa restricción en producción.
+
+## Compra, impresión y exportaciones
+
+Guardar, imprimir y exportar no descuentan stock. Confirmar compra requiere un editor y la confirmación explícita del usuario. Se valida el cliente, las cantidades, los precios, los descuentos y las existencias; se informa de productos sin coincidencia en inventario. El descuento usa la transacción de inventario existente con un comprobante `COTIZACION-<número>`: los reintentos o la reapertura no pueden descontar nuevamente la misma cotización. Esta protección se aplica a compras confirmadas con el nuevo comprobante; no reconstruye comprobantes de compras históricas. Para otra venta se debe duplicar y asignar otro número. Borrar una cotización no revierte stock ni borra el comprobante.
+
+La impresión no cambia el número, ni siquiera al cancelar. Excel y WhatsApp requieren filas válidas; Excel recalcula los totales en lugar de aceptar importes incompletos. El indicador de total provisional señala las filas que deben corregirse antes de emitir el documento.
 
 ## Consulta del cliente
 

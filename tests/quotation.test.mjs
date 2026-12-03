@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 const source = fs.readFileSync('src/lib/quotation.js', 'utf8');
-const { normalizeRut, classifyActivities, incrementQuoteNumber, buildPurchaseChanges, buildWhatsAppQuoteText, quotationLineTotals, quotationTotals } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+const { normalizeRut, classifyActivities, incrementQuoteNumber, buildPurchaseChanges, buildWhatsAppQuoteText, quotationLineTotals, quotationTotals, quotationReceiptNumber, validateQuoteNumber } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 test('RUT checks digit and rejects malformed input', () => {
   assert.equal(normalizeRut('12.345.678-5'), '12345678-5');
   assert.equal(normalizeRut('123456785'), '12345678-5');
@@ -53,6 +53,31 @@ test('incrementQuoteNumber increments trailing digits and preserves padding', ()
   assert.equal(incrementQuoteNumber('009'), '010');
   assert.equal(incrementQuoteNumber('COT-0099'), 'COT-0100');
   assert.equal(incrementQuoteNumber(''), '1');
+  assert.equal(incrementQuoteNumber('99999999999999999999'), '100000000000000000000');
+});
+
+test('quotation receipts are stable across retries and do not collide with raw order numbers', () => {
+  assert.equal(quotationReceiptNumber(' cot-009 '), 'COTIZACION-COT-009');
+  assert.equal(quotationReceiptNumber('COT-009'), quotationReceiptNumber('cot-009'));
+  assert.equal(validateQuoteNumber(' 10262 '), '10262');
+  for (const number of ['', 'x/y', '.', 'x'.repeat(41), 'x\n123']) assert.throws(() => quotationReceiptNumber(number));
+});
+
+test('local storage keeps accounts separate and reports failed writes and corrupted data', async () => {
+  const code = fs.readFileSync('src/lib/quotationStorage.js', 'utf8');
+  const { quotationStorageKey, readStoredQuotes, writeStoredQuote, deleteStoredQuote } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
+  const memory = new Map();
+  const storage = { getItem: key => memory.get(key) || null, setItem: (key, value) => memory.set(key, value) };
+  const key = quotationStorageKey('editor');
+  writeStoredQuote(storage, key, { quoteNumber: '1', customer: 'Cliente' });
+  assert.equal(readStoredQuotes(storage, key)['1'].customer, 'Cliente');
+  assert.deepEqual(readStoredQuotes(storage, quotationStorageKey('other')), {});
+  deleteStoredQuote(storage, key, '1');
+  assert.deepEqual(readStoredQuotes(storage, key), {});
+  assert.throws(() => writeStoredQuote({ ...storage, setItem: () => { throw new Error('quota'); } }, key, { quoteNumber: '2' }), /quota/);
+  storage.setItem(key, '{broken');
+  assert.throws(() => writeStoredQuote(storage, key, { quoteNumber: '3' }));
+  assert.equal(storage.getItem(key), '{broken');
 });
 
 test('buildPurchaseChanges aggregates SKUs, validates stock and skips unmatched items', () => {
@@ -83,4 +108,21 @@ test('buildWhatsAppQuoteText formats client, items and CLP totals', () => {
   assert.match(text, /Constructora Sur/);
   assert.match(text, /1x PC ALVEOLAR 4 1\.05x2\.90 CLEAR \(-42%\): \$11\.047/);
   assert.match(text, /\*TOTAL:\* \$13\.146/);
+});
+
+test('Excel export recalculates totals, accepts long document numbers and rejects invalid rows', async () => {
+  const imported = await import('xlsx-js-style');
+  const XLSX = imported.default || imported;
+  let written;
+  const exporter = fs.readFileSync('src/lib/quotationExcel.js', 'utf8').replace(/^import .*;\r?\n/gm, '').replace('export function', 'function');
+  const exportQuote = new Function('XLSX', 'quotationLineTotals', 'quotationTotals', `${exporter}; return exportQuotationToExcel;`)(
+    { ...XLSX, writeFile: workbook => { written = workbook; } }, quotationLineTotals, quotationTotals);
+  const payload = { quoteNumber: 'COT-123456789012345678901234567890123456', items: [{ sku: 'P1', quantity: 2, price: 1000, discount: 10 }], totals: { net: 1, tax: 1, total: 2 } };
+  exportQuote(payload);
+  const sheet = written.Sheets[written.SheetNames[0]];
+  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+  assert.equal(written.SheetNames[0].length, 31);
+  assert.equal(rows.find(row => row[6] === 'NETO')[7], 1800);
+  assert.equal(rows.find(row => row[6] === 'TOTAL')[7], 2142);
+  assert.throws(() => exportQuote({ ...payload, items: [{ sku: 'P1', quantity: -1, price: 1000 }] }));
 });

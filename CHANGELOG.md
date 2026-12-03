@@ -3,6 +3,14 @@
 Git conserva los archivos y commits exactos. La versión npm sigue en `1.0.0`;
 no se inventan versiones retroactivas.
 
+## 2026-12-03 — Confiabilidad del cotizador
+
+- Comprobante atómico por número de cotización para evitar compras duplicadas y control de permisos en las acciones de compra.
+- Estado visible de guardado local/nube, autoguardado estable, copias locales por cuenta y recuperación explícita del formato anterior.
+- Impresión sin cambios de número; validación de exportaciones, descuentos coherentes en filas nuevas y aviso de totales provisionales.
+- Reglas de cotizaciones limitan escrituras en la nube a editores; requieren despliegue para entrar en vigor en producción.
+- Validación: 20 pruebas unitarias, 15 pruebas de seguridad con datos ficticios en emulador y compilación de producción correctas. No se modificaron existencias reales.
+
 ## 2026-10-12 — Documentación
 
 - Índice, manual, administración, arquitectura/datos, despliegue, operación,

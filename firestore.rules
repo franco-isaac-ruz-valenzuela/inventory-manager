@@ -119,12 +119,12 @@ service cloud.firestore {
     }
     match /quotations/{quoteId} {
       allow read: if signedIn();
-      allow create, update: if signedIn() &&
+      allow create, update: if canEdit() &&
         request.resource.data.quoteNumber is string &&
         request.resource.data.quoteNumber.size() > 0 &&
         request.resource.data.quoteNumber.size() <= 40 &&
         request.resource.data.updatedBy == request.auth.uid;
-      allow delete: if signedIn();
+      allow delete: if canEdit();
     }
     match /{document=**} { allow read, write: if false; }
   }

@@ -4,45 +4,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, orderBy, query, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
-import { buildPurchaseChanges, buildWhatsAppQuoteText, classifyActivities, incrementQuoteNumber, normalizeRut, quotationLineTotals, quotationTotals } from '../../lib/quotation';
+import { buildPurchaseChanges, buildWhatsAppQuoteText, classifyActivities, incrementQuoteNumber, normalizeRut, quotationLineTotals, quotationTotals, quotationReceiptNumber, validateQuoteNumber } from '../../lib/quotation';
+import { quotationStorageKey, readStoredQuotes, writeStoredQuote, deleteStoredQuote } from '../../lib/quotationStorage';
 import { commitInventoryChanges } from '../../lib/inventoryOperations';
 import { lookupProductPrice, PRODUCT_PRICE_LIST } from '../../lib/priceList';
 import { exportQuotationToExcel } from '../../lib/quotationExcel';
 import './quotation.css';
-
-const QUOTES_STORAGE_KEY = 'leker_saved_quotations_v1';
-
-function readLocalQuotes() {
-  if (typeof window === 'undefined') return {};
-  try {
-    const raw = window.localStorage.getItem(QUOTES_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
-}
-
-function writeLocalQuote(quote) {
-  if (typeof window === 'undefined') return;
-  try {
-    const all = readLocalQuotes();
-    all[quote.quoteNumber] = quote;
-    window.localStorage.setItem(QUOTES_STORAGE_KEY, JSON.stringify(all));
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
-function deleteLocalQuote(quoteNumber) {
-  if (typeof window === 'undefined') return;
-  try {
-    const all = readLocalQuotes();
-    delete all[quoteNumber];
-    window.localStorage.setItem(QUOTES_STORAGE_KEY, JSON.stringify(all));
-  } catch {
-    // Ignore storage errors
-  }
-}
 
 const formatNumber = value => new Intl.NumberFormat('es-CL', { maximumFractionDigits: 0 }).format(Math.round(value || 0));
 const formatCurrency = value => `$ ${formatNumber(value)}`;
@@ -147,11 +114,21 @@ function LekerLogo() {
 }
 
 export default function CotizadorPage() {
-  const { currentUser } = useAuth();
+  const { currentUser, canEdit } = useAuth();
   const lookup = useRef(null);
   const { toasts, show: showToast, dismiss: dismissToast } = useToasts();
   const autoSaveTimer = useRef(null);
   const isDirty = useRef(false);
+  const editVersion = useRef(0);
+  const saving = useRef(false);
+  const purchasing = useRef(false);
+  const [saveStatus, setSaveStatus] = useState('Borrador sin guardar');
+  const [purchaseApplied, setPurchaseApplied] = useState(false);
+  const storageKey = quotationStorageKey(currentUser?.uid);
+  const readLocalQuotes = () => readStoredQuotes(window.localStorage, storageKey);
+  const writeLocalQuote = quote => writeStoredQuote(window.localStorage, storageKey, quote);
+  const deleteLocalQuote = number => deleteStoredQuote(window.localStorage, storageKey, number);
+  const markDirty = () => { isDirty.current = true; editVersion.current += 1; setSaveStatus('Cambios sin guardar'); };
 
   const [siiData, setSiiData] = useState(null);
   const [siiLoading, setSiiLoading] = useState(false);
@@ -200,8 +177,11 @@ export default function CotizadorPage() {
     setSiiLoading(false);
     setSiiError('');
     setSiiData(null);
+    setCustomer('');
+    setActivities('');
+    setCity(''); setPhone(''); setEmail('');
     setRut(value);
-    isDirty.current = true;
+    markDirty();
   };
 
   const lookupRut = async () => {
@@ -229,6 +209,7 @@ export default function CotizadorPage() {
       setCustomer(data.name);
       setActivities(data.activities.map(activity => activity.description).join(' / '));
       setSiiData(data);
+      markDirty();
       showToast('Datos del SII cargados correctamente.', 'success');
     } catch (failure) {
       if (!controller.signal.aborted && lookup.current === controller) {
@@ -270,13 +251,14 @@ export default function CotizadorPage() {
   const addItem = (product = null) => {
     setItems(previous => {
       const newItem = createEmptyItem(product);
+      newItem.discount = globalDiscount;
       if (product && previous.length === 1 && isRowBlank(previous[0])) {
         return [newItem];
       }
       return [...previous, newItem];
     });
     setProductSearch('');
-    isDirty.current = true;
+    markDirty();
   };
 
   const updateItem = (id, field, value) => {
@@ -296,15 +278,16 @@ export default function CotizadorPage() {
       }
       return updated;
     }));
-    isDirty.current = true;
+    markDirty();
   };
 
   const removeItem = id => {
     setItems(previous => (previous.length > 1 ? previous.filter(row => row.id !== id) : [createEmptyItem()]));
-    isDirty.current = true;
+    markDirty();
   };
 
   const moveItem = (index, direction) => {
+    markDirty();
     setItems(prev => {
       const next = [...prev];
       const target = index + direction;
@@ -315,13 +298,18 @@ export default function CotizadorPage() {
   };
 
   const clearQuotedItems = () => {
+    if (activeItems.length && !window.confirm('¿Quitar todos los productos de este borrador?')) return;
     setItems([createEmptyItem()]);
     setProductSearch('');
     setError('');
+    markDirty();
     showToast('Productos cotizados borrados.', 'info');
   };
 
   const clearDraft = () => {
+    if (buying || saving.current) return;
+    if (isDirty.current && !window.confirm('Hay cambios sin guardar. ¿Limpiar la cotización?')) return;
+    lookup.current?.abort(); lookup.current = null; setSiiLoading(false);
     setRut('');
     setCustomer('');
     setActivities('');
@@ -333,16 +321,20 @@ export default function CotizadorPage() {
     setSiiError('');
     setError('');
     setItems([createEmptyItem()]);
+    editVersion.current += 1;
     isDirty.current = false;
+    setSaveStatus('Borrador sin guardar');
     showToast('Cotización limpiada.', 'info');
   };
 
   const activeItems = items.filter(item => !isRowBlank(item));
   let totals = { net: 0, tax: 0, total: 0 };
+  let totalsError = '';
   if (activeItems.length > 0) {
     try {
       totals = quotationTotals(activeItems);
-    } catch {
+    } catch (failure) {
+      totalsError = failure.message;
       totals = activeItems.reduce(
         (acc, item) => {
           try {
@@ -366,7 +358,8 @@ export default function CotizadorPage() {
       const highest = list[0]?.quoteNumber;
       if (highest) setQuoteNumber(prev => (prev === '10262' ? incrementQuoteNumber(highest) : prev));
     };
-    const localMap = readLocalQuotes();
+    let localMap = {};
+    try { localMap = readLocalQuotes(); } catch { setSaveStatus('No se pudieron leer las cotizaciones locales'); }
     const localList = Object.values(localMap).sort((a, b) =>
       String(b.quoteNumber || '').localeCompare(String(a.quoteNumber || ''), 'es', { numeric: true })
     );
@@ -393,9 +386,28 @@ export default function CotizadorPage() {
       });
   }, [currentUser]);
 
+  useEffect(() => {
+    let active = true;
+    setPurchaseApplied(false);
+    if (!currentUser) return;
+    let receipt;
+    try { receipt = quotationReceiptNumber(quoteNumber); } catch { return; }
+    getDoc(doc(db, 'order_receipts', encodeURIComponent(receipt))).then(snapshot => {
+      if (active) setPurchaseApplied(snapshot.exists());
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [quoteNumber, currentUser]);
+
+  useEffect(() => {
+    const handler = event => {
+      if (isDirty.current) { event.preventDefault(); event.returnValue = ''; }
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, []);
+
   const buildQuotePayload = () => {
-    const num = String(quoteNumber ?? '').trim();
-    if (!num) throw new Error('Ingresa un N° de cotización para guardar.');
+    const num = validateQuoteNumber(quoteNumber);
     return {
       quoteNumber: num,
       quoteDate,
@@ -419,6 +431,8 @@ export default function CotizadorPage() {
   };
 
   const applyLoadedQuote = data => {
+    editVersion.current += 1;
+    lookup.current?.abort(); lookup.current = null; setSiiLoading(false);
     setQuoteNumber(data.quoteNumber || '');
     setQuoteDate(data.quoteDate || todayFormatted());
     setSellerName(data.sellerName || 'Marcial Silva V');
@@ -440,77 +454,97 @@ export default function CotizadorPage() {
     setSiiError('');
     setError('');
     isDirty.current = false;
+    setSaveStatus('Cotización cargada');
     showToast(`Cotización N° ${data.quoteNumber} cargada.`, 'success');
   };
 
   const saveQuote = useCallback(async ({ silent = false } = {}) => {
-    setError('');
+    if (saving.current) return false;
+    saving.current = true;
+    const version = editVersion.current;
+    setSaveStatus('Guardando…');
     try {
       const payload = buildQuotePayload();
-      writeLocalQuote(payload);
+      let localSaved = false;
+      let cloudSaved = false;
+      try { writeLocalQuote(payload); localSaved = true; } catch { /* Report storage outcomes below. */ }
+      if (localSaved) setSaveStatus('Guardada en este equipo · Sincronizando…');
+      if (currentUser && canEdit) {
+        try {
+          await setDoc(doc(db, 'quotations', payload.quoteNumber), {
+            ...payload, updatedBy: currentUser.uid, updatedAt: serverTimestamp(),
+          });
+          cloudSaved = true;
+        } catch { /* The status distinguishes local-only storage. */ }
+      }
+      if (!localSaved && !cloudSaved) throw new Error('No se pudo guardar. Conserva esta ventana y descarga un Excel o PDF.');
       setSavedQuotes(prev => {
         const filtered = prev.filter(q => q.quoteNumber !== payload.quoteNumber);
         return [payload, ...filtered].sort((a, b) =>
           String(b.quoteNumber || '').localeCompare(String(a.quoteNumber || ''), 'es', { numeric: true })
         );
       });
-      if (currentUser) {
-        try {
-          await setDoc(doc(db, 'quotations', payload.quoteNumber), {
-            ...payload,
-            updatedBy: currentUser.uid,
-            updatedAt: serverTimestamp(),
-          });
-        } catch {
-          // Local copy is already saved if Firestore rules aren't deployed yet.
-        }
-      }
-      isDirty.current = false;
-      if (!silent) showToast(`Cotización N° ${payload.quoteNumber} guardada.`, 'success');
+      const status = cloudSaved ? 'Guardada en la nube' : 'Guardada solo en este equipo · Sin sincronizar';
+      if (version === editVersion.current) {
+        isDirty.current = !cloudSaved && canEdit;
+        setSaveStatus(status);
+      } else setSaveStatus('Cambios nuevos pendientes de guardar');
+      if (!silent) showToast(status, cloudSaved ? 'success' : 'info');
+      return true;
     } catch (failure) {
+      setSaveStatus(failure.message);
+      setError(failure.message);
       if (!silent) {
-        setError(failure.message);
         showToast(failure.message, 'error');
       }
-    }
+      return false;
+    } finally { saving.current = false; }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [quoteNumber, quoteDate, sellerName, companyRut, validityDays, rut, customer, activities, city, phone, email, notes, contactPhone, contactAddress, contactEmail, contactWeb, items, currentUser]);
+  }, [quoteNumber, quoteDate, sellerName, companyRut, validityDays, rut, customer, activities, city, phone, email, notes, contactPhone, contactAddress, contactEmail, contactWeb, items, currentUser, canEdit]);
 
   /* Auto-save every 30s when dirty */
+  const latestSave = useRef(saveQuote);
+  latestSave.current = saveQuote;
   useEffect(() => {
     autoSaveTimer.current = setInterval(() => {
-      if (isDirty.current && String(quoteNumber ?? '').trim()) {
-        saveQuote({ silent: true });
+      if (isDirty.current) {
+        latestSave.current({ silent: true });
       }
     }, 30000);
     return () => clearInterval(autoSaveTimer.current);
-  }, [saveQuote, quoteNumber]);
+  }, []);
 
   const loadQuoteByNumber = async targetNumber => {
     const key = String(targetNumber ?? quoteSearch).trim();
     if (!key) return;
+    try { validateQuoteNumber(key); } catch (failure) { showToast(failure.message, 'error'); return; }
+    if (isDirty.current && !window.confirm('Hay cambios sin guardar. ¿Cargar otra cotización?')) return;
     setError('');
 
-    const localMap = readLocalQuotes();
-    if (localMap[key]) {
-      applyLoadedQuote(localMap[key]);
-      setQuoteSearch('');
-      return;
-    }
-
+    let localMap = {};
+    try { localMap = readLocalQuotes(); } catch { /* Try the cloud copy. */ }
     if (currentUser) {
       try {
         const snap = await getDoc(doc(db, 'quotations', key));
         if (snap.exists()) {
-          const data = snap.data();
-          writeLocalQuote(data);
+          const remote = snap.data();
+          const local = localMap[key];
+          const data = local && Date.parse(local.updatedAtIso) > Date.parse(remote.updatedAtIso) ? local : remote;
+          try { writeLocalQuote(data); } catch { /* Cloud copy is still available. */ }
           applyLoadedQuote(data);
           setQuoteSearch('');
           return;
         }
       } catch {
-        // Fallback already checked localStorage
+        // Fall back to this account's local copy.
       }
+    }
+
+    if (localMap[key]) {
+      applyLoadedQuote(localMap[key]);
+      setSaveStatus('Copia local cargada · No se pudo confirmar la versión de la nube');
+      setQuoteSearch('');
+      return;
     }
 
     showToast(`No se encontró cotización N° ${key}.`, 'error');
@@ -520,34 +554,37 @@ export default function CotizadorPage() {
 
   const deleteSavedQuote = async targetNumber => {
     const key = String(targetNumber ?? quoteNumber).trim();
-    if (!key) return;
-    if (typeof window !== 'undefined' && !window.confirm(`¿Borrar la cotización guardada N° ${key}?`)) return;
-    setError('');
-    deleteLocalQuote(key);
-    setSavedQuotes(prev => prev.filter(q => q.quoteNumber !== key));
-    if (currentUser) {
-      try {
-        await deleteDoc(doc(db, 'quotations', key));
-      } catch {
-        // Local copy already removed if Firestore rules aren't deployed yet.
-      }
-    }
-    showToast(`Cotización N° ${key} eliminada.`, 'info');
+    if (!canEdit || !key || buying || saving.current) return;
+    if (!window.confirm(`¿Eliminar la cotización N° ${key}? Esto no revierte compras ni repone stock.`)) return;
+    try {
+      await deleteDoc(doc(db, 'quotations', validateQuoteNumber(key)));
+      deleteLocalQuote(key);
+      setSavedQuotes(prev => prev.filter(q => q.quoteNumber !== key));
+      isDirty.current = false;
+      setSaveStatus('Cotización eliminada · El borrador sigue abierto');
+      showToast(`Cotización N° ${key} eliminada.`, 'info');
+    } catch { showToast('No se pudo completar la eliminación. Revisa la conexión y las copias guardadas.', 'error'); }
   };
 
   const duplicateQuote = () => {
-    const nextNum = incrementQuoteNumber(String(quoteNumber ?? '').trim() || '10262');
+    if (buying || saving.current) return;
+    let nextNum = incrementQuoteNumber(String(quoteNumber ?? '').trim() || '10262');
+    const used = new Set(savedQuotes.map(quote => quote.quoteNumber));
+    while (used.has(nextNum)) nextNum = incrementQuoteNumber(nextNum);
     setQuoteNumber(nextNum);
     setQuoteDate(todayFormatted());
-    isDirty.current = true;
+    markDirty();
     showToast(`Cotización duplicada → N° ${nextNum}. Guardala cuando estés listo.`, 'success');
   };
 
   const confirmPurchase = async () => {
-    if (buying) return;
+    if (purchasing.current || purchaseApplied || saving.current) return;
     setError('');
     try {
-      if (!currentUser) throw new Error('Debes iniciar sesión para descontar del inventario.');
+      if (!currentUser || !canEdit) throw new Error('Solo los editores pueden confirmar compras.');
+      const receiptNumber = quotationReceiptNumber(quoteNumber);
+      if (!validRut || !customer.trim()) throw new Error('Completa el RUT válido y la razón social antes de confirmar la compra.');
+      quotationTotals(activeItems);
       if (!activeItems.length) throw new Error('Agrega al menos un producto para comprar.');
       const { changes, unmatchedSkus } = buildPurchaseChanges(items, products);
       if (!changes.length) {
@@ -561,12 +598,15 @@ export default function CotizadorPage() {
       );
       if (!confirmed) return;
 
+      purchasing.current = true;
       setBuying(true);
       await commitInventoryChanges(changes, currentUser, {
         action: 'cantidad_descontada',
+        orderNumber: receiptNumber,
         customer: customer.trim(),
         description: `Compra desde cotización N° ${quoteNumber}${customer.trim() ? ` (${customer.trim()})` : ''}`,
       });
+      setPurchaseApplied(true);
       await saveQuote({ silent: true });
       showToast(
         `✅ Compra aplicada: ${changes.length} producto(s) descontados del inventario.`,
@@ -574,26 +614,33 @@ export default function CotizadorPage() {
         6000
       );
     } catch (failure) {
+      if (failure.message?.includes('ya fue aplicada')) setPurchaseApplied(true);
       const msg = failure?.code === 'permission-denied'
         ? 'No tienes permisos para descontar del inventario.'
         : failure?.message || 'No se pudo descontar del inventario.';
       setError(msg);
       showToast(msg, 'error', 6000);
     } finally {
+      purchasing.current = false;
       setBuying(false);
     }
   };
 
   const applyDiscountAll = pctValue => {
-    const clean = Math.min(100, Math.max(0, Number(String(pctValue).replace(',', '.')) || 0));
+    const text = String(pctValue).trim();
+    const clean = Number(text.replace(',', '.'));
+    if (!text || !Number.isFinite(clean) || clean < 0 || clean > 100) {
+      showToast('Ingresa un descuento entre 0% y 100%.', 'error'); return;
+    }
     setGlobalDiscount(String(clean));
     setItems(prev => prev.map(item => (isRowBlank(item) ? item : { ...item, discount: String(clean) })));
-    isDirty.current = true;
+    markDirty();
   };
 
   const copyWhatsApp = async () => {
     setError('');
     try {
+      quotationTotals(activeItems);
       const text = buildWhatsAppQuoteText({
         quoteNumber,
         quoteDate,
@@ -604,15 +651,16 @@ export default function CotizadorPage() {
       });
       await navigator.clipboard.writeText(text);
       showToast('Resumen copiado para WhatsApp.', 'success');
-    } catch {
-      showToast('No se pudo copiar al portapapeles.', 'error');
+    } catch (failure) {
+      showToast(failure.message || 'No se pudo copiar al portapapeles.', 'error');
     }
   };
 
   const handleExportExcel = () => {
     setError('');
     try {
-      if (!activeItems.length) throw new Error('Agrega al menos un producto para exportar.');
+      quotationTotals(activeItems);
+      validateQuoteNumber(quoteNumber);
       exportQuotationToExcel({
         quoteNumber,
         quoteDate,
@@ -651,27 +699,9 @@ export default function CotizadorPage() {
         throw new Error('Ingresa el valor neto de cada producto.');
       }
       quotationTotals(activeItems);
-      const printedNumber = String(quoteNumber ?? '').trim();
+      validateQuoteNumber(quoteNumber);
       saveQuote({ silent: true });
-
-      const advanceNumber = () => {
-        const nextNumber = incrementQuoteNumber(printedNumber);
-        setQuoteNumber(nextNumber);
-        showToast(`N° ${printedNumber} guardada. Siguiente: ${nextNumber}.`, 'success');
-      };
-
-      let handled = false;
-      const onAfterPrint = () => {
-        if (handled) return;
-        handled = true;
-        window.removeEventListener('afterprint', onAfterPrint);
-        advanceNumber();
-      };
-      window.addEventListener('afterprint', onAfterPrint);
       window.print();
-      setTimeout(() => {
-        if (!handled) onAfterPrint();
-      }, 300);
     } catch (failure) {
       showToast(failure.message, 'error');
     }
@@ -688,7 +718,7 @@ export default function CotizadorPage() {
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [saveQuote]);
+  }, [saveQuote, items, rut, customer]);
 
   /* Client autocomplete from past quotations */
   const clientSuggestions = (() => {
@@ -698,6 +728,19 @@ export default function CotizadorPage() {
       .filter(q => q.rut && String(q.rut).toLowerCase().includes(rutVal) && q.customer)
       .slice(0, 5);
   })();
+
+  const importLegacyQuotes = () => {
+    try {
+      const legacy = readStoredQuotes(window.localStorage, 'leker_saved_quotations_v1');
+      const entries = Object.values(legacy).filter(quote => quote && typeof quote.quoteNumber === 'string');
+      if (!entries.length) { showToast('No hay cotizaciones del formato anterior en este navegador.', 'info'); return; }
+      if (!window.confirm(`¿Importar ${entries.length} cotizaciones locales anteriores a tu cuenta en este equipo? Pueden incluir borradores de otros usuarios del mismo navegador. No se enviarán a la nube.`)) return;
+      const current = readLocalQuotes();
+      entries.forEach(quote => { if (!current[quote.quoteNumber]) writeLocalQuote(quote); });
+      setSavedQuotes(Object.values(readLocalQuotes()).sort((a, b) => String(b.quoteNumber).localeCompare(String(a.quoteNumber), 'es', { numeric: true })));
+      showToast('Cotizaciones locales anteriores importadas. Los archivos originales se conservan.', 'success');
+    } catch { showToast('No se pudo importar. Los datos originales se conservan.', 'error'); }
+  };
 
   return (
     <div className="quotation-page">
@@ -742,10 +785,11 @@ export default function CotizadorPage() {
             </div>
             <div className="quote-toolbar-right">
               <div className="quote-btn-group">
+                <button type="button" className="btn btn-ghost" onClick={importLegacyQuotes} title="Recuperar cotizaciones guardadas antes de esta actualización"><i className="bi bi-archive" /> Recuperar anteriores</button>
                 <button type="button" className="btn btn-ghost" onClick={() => saveQuote()} title="Ctrl+S">
                   <i className="bi bi-floppy" /> Guardar
                 </button>
-                {isCurrentQuoteSaved && (
+                {isCurrentQuoteSaved && canEdit && (
                   <button type="button" className="btn btn-ghost btn-danger-ghost" onClick={() => deleteSavedQuote()}>
                     <i className="bi bi-trash3" /> Borrar
                   </button>
@@ -768,8 +812,8 @@ export default function CotizadorPage() {
               </div>
               <div className="quote-btn-divider" />
               <div className="quote-btn-group">
-                <button type="button" className="btn btn-accent" onClick={confirmPurchase} disabled={buying || !activeItems.length}>
-                  <i className="bi bi-cart-check" /> {buying ? 'Descontando…' : 'Comprar'}
+                <button type="button" className="btn btn-accent" onClick={confirmPurchase} disabled={!canEdit || buying || purchaseApplied || !activeItems.length}>
+                  <i className="bi bi-cart-check" /> {buying ? 'Descontando…' : purchaseApplied ? 'Compra aplicada' : 'Confirmar compra'}
                 </button>
                 <button type="button" className="btn btn-primary" onClick={printQuote} title="Ctrl+P">
                   <i className="bi bi-printer" /> Imprimir
@@ -925,6 +969,11 @@ export default function CotizadorPage() {
             </div>
           </div>
 
+          <div className="quote-save-status" role="status" aria-live="polite"><i className="bi bi-cloud-check" aria-hidden="true" /> {saveStatus}</div>
+          {totalsError && <p className="quotation-error-msg" role="alert">Total provisional: hay filas incompletas o inválidas. {totalsError}</p>}
+          {siiError && <p className="quotation-error-msg" role="alert">{siiError} Puedes reintentar o abrir el sitio del SII.</p>}
+          {purchaseApplied && <p className="quotation-status-msg">Compra ya aplicada. Para otra venta, duplica la cotización. Guardar e imprimir no descuentan existencias.</p>}
+          {!canEdit && <p className="quotation-status-msg">Modo consulta: puedes preparar y guardar una copia en este equipo. Las compras requieren permisos de editor.</p>}
           {inventoryError && <p className="quotation-status-msg" role="status">{inventoryError}</p>}
           {error && <p className="quotation-error-msg" role="alert">{error}</p>}
           {siiData && (
@@ -949,7 +998,7 @@ export default function CotizadorPage() {
         </div>
 
         {/* ───── OFFICIAL QUOTATION SHEET ───── */}
-        <div className="quote-sheet-wrapper">
+        <div className="quote-sheet-wrapper" onChangeCapture={markDirty} inert={buying || undefined}>
           <div className="quote-sheet">
             {/* TOP HEADER */}
             <div className="quote-header">
@@ -1024,7 +1073,7 @@ export default function CotizadorPage() {
                             className="quote-client-suggestion-item"
                             onMouseDown={e => {
                               e.preventDefault();
-                              setRut(q.rut || '');
+                              changeRut(q.rut || '');
                               setCustomer(q.customer || '');
                               setActivities(q.activities || '');
                               setCity(q.city || '');

@@ -132,6 +132,25 @@ test('orders apply completely once, including concurrent retries', async () => {
   assert.equal((await getDoc(doc(userDb(),'products/p1'))).data().quantity,9);
   assert.equal((await getDoc(doc(userDb(),'order_receipts/NP-2'))).exists(),false);
 });
+
+test('quotation purchase receipts prevent duplicate stock changes even after reopening', async () => {
+  await seed();
+  const ops = await operations(userDb());
+  const quote = await library('src/lib/quotation.js');
+  const options = { orderNumber: quote.quotationReceiptNumber('COT-009') };
+  await ops.commitInventoryChanges([{ id: 'p1', kind: 'delta', delta: -2, expectedQuantity: 10 }], editor, options);
+  await assert.rejects(ops.commitInventoryChanges([{ id: 'p1', kind: 'delta', delta: -2, expectedQuantity: 8 }], editor, options), /ya fue aplicada/);
+  assert.equal((await getDoc(doc(userDb(), 'products/p1'))).data().quantity, 8);
+});
+
+test('quotation cloud writes require an editor while viewers can read', async () => {
+  const payload = { quoteNumber: 'COT-1', updatedBy: editor.uid, updatedAt: serverTimestamp() };
+  await assertSucceeds(setDoc(doc(userDb(), 'quotations/COT-1'), payload));
+  await assertSucceeds(getDoc(doc(viewerDb(), 'quotations/COT-1')));
+  await assertFails(setDoc(doc(viewerDb(), 'quotations/COT-2'), { ...payload, quoteNumber: 'COT-2', updatedBy: 'viewer' }));
+  await assertFails(deleteDoc(doc(viewerDb(), 'quotations/COT-1')));
+  await assertSucceeds(deleteDoc(doc(userDb(), 'quotations/COT-1')));
+});
 test('valid deletion creates an archive and an immutable audit entry atomically', async () => {
   await seed();
   const ops=await operations(userDb());
