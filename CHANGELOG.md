@@ -5,6 +5,8 @@ no se inventan versiones retroactivas.
 
 ## 2026-12-03 — Confiabilidad del cotizador
 
+- Compartir para WhatsApp genera una imagen PNG de la cotización completa, con descarga alternativa si el portapapeles no admite imágenes.
+
 - Barra de acciones reorganizada con menús para compartir y opciones secundarias, totales separados y distribución adaptable.
 - Vendedor y correo por cuenta; los documentos guardados conservan su autor, y nuevos/duplicados usan la identidad activa.
 

@@ -305,6 +305,8 @@
 .quote-menu-panel button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 42px; padding: 10px 12px; border: 0; border-radius: 7px; background: transparent; color: #e2e8f0; text-align: left; font: inherit; font-size: 13px; cursor: pointer; }
 .quote-menu-panel button:hover:not(:disabled) { background: #ffffff0e; }
 .quote-menu-panel .quote-menu-danger { color: #fca5a5; border-top: 1px solid #ffffff12; border-radius: 0 0 7px 7px; }
+.quote-menu-panel .quote-share-hint { margin: 0; padding: 8px 12px 10px; color: #aeb9c8; font-size: 11px; line-height: 1.5; border-bottom: 1px solid #ffffff12; }
+.quote-action-menu:first-of-type .quote-menu-panel { width: 280px; max-width: calc(100vw - 48px); }
 .quote-saved-panel { border: 1px solid var(--border-color); border-radius: 9px; background: #ffffff02; }
 .quote-saved-panel > summary { display: flex; align-items: center; gap: 9px; padding: 12px 14px; color: var(--text-secondary); font-size: 12px; font-weight: 500; cursor: pointer; list-style: none; }
 .quote-saved-panel > summary > span { padding: 2px 7px; border-radius: 5px; background: #ffffff0b; font-size: 11px; }

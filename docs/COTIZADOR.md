@@ -6,7 +6,7 @@ El apartado `/cotizador` permite preparar presupuestos con productos buscados po
 
 El vendedor y el correo de contacto se completan con la cuenta activa: el nombre registrado en el acceso o en el perfil de autenticación. Franco aparece como Franco Ruz y los demás usuarios con su propio nombre; no se reutiliza un vendedor fijo. Limpiar o duplicar toma los datos de la cuenta actual. Al abrir una cotización guardada se conserva el vendedor y el contacto del documento original. Ambos campos siguen siendo editables.
 
-Guardar e Imprimir / PDF quedan visibles; Compartir agrupa WhatsApp y Excel; Más reúne duplicar, limpiar, recuperación y eliminación. Abrir cotización guardada despliega la búsqueda y la lista. La compra tiene su propio botón junto al aviso de descuento de stock. Los controles y totales se adaptan al ancho disponible.
+Guardar e Imprimir / PDF quedan visibles; Compartir agrupa Copiar imagen para WhatsApp, Descargar imagen PNG y Excel; Más reúne duplicar, limpiar, recuperación y eliminación. Abrir cotización guardada despliega la búsqueda y la lista. La compra tiene su propio botón junto al aviso de descuento de stock. Los controles y totales se adaptan al ancho disponible.
 
 Guardar muestra si la cotización quedó en la nube o solamente en este equipo. El autoguardado intenta conservar cambios cada 30 segundos; si falla también la copia local se muestra el error. Los cambios durante un guardado permanecen pendientes. Hay confirmación antes de limpiar o cargar otra cotización con cambios pendientes y aviso al cerrar la ventana. No sustituye guardar antes de navegar a otra sección de la aplicación.
 
@@ -17,6 +17,14 @@ Las copias locales se separan por cuenta. Recuperar anteriores permite importar 
 Guardar, imprimir y exportar no descuentan stock. Confirmar compra requiere un editor y la confirmación explícita del usuario. Se valida el cliente, las cantidades, los precios, los descuentos y las existencias; se informa de productos sin coincidencia en inventario. El descuento usa la transacción de inventario existente con un comprobante `COTIZACION-<número>`: los reintentos o la reapertura no pueden descontar nuevamente la misma cotización. Esta protección se aplica a compras confirmadas con el nuevo comprobante; no reconstruye comprobantes de compras históricas. Para otra venta se debe duplicar y asignar otro número. Borrar una cotización no revierte stock ni borra el comprobante.
 
 La impresión no cambia el número, ni siquiera al cancelar. Excel y WhatsApp requieren filas válidas; Excel recalcula los totales en lugar de aceptar importes incompletos. El indicador de total provisional señala las filas que deben corregirse antes de emitir el documento.
+
+### Imagen para WhatsApp
+
+Compartir → Copiar imagen para WhatsApp genera un PNG blanco en alta resolución con marcas, vendedor, cliente, productos, descuentos, neto, IVA, total, condiciones y contacto. Después se pega la imagen en el chat con Ctrl+V. No envía mensajes automáticamente. La generación se realiza localmente en el navegador y no envía los datos a un servicio de imágenes.
+
+Descargar imagen PNG permite adjuntar el archivo manualmente. Si el navegador bloquea el portapapeles de imágenes, la opción Copiar también descarga el PNG y lo informa. Los documentos demasiado extensos para mantener legibilidad indican usar PDF. Se validan las filas y se recalculan los totales; no aparecen botones de edición en la imagen.
+
+El enlace fijo de la rama principal es https://inventory-manager-git-main-franco-isaac-ruz-valenzuela.vercel.app/cotizador. Las direcciones con un identificador aleatorio de despliegue conservan una versión concreta y no cambian con futuras publicaciones.
 
 ## Consulta del cliente
 

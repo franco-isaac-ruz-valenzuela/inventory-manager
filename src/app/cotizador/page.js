@@ -4,7 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, orderBy, query, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
-import { buildPurchaseChanges, buildWhatsAppQuoteText, classifyActivities, incrementQuoteNumber, normalizeRut, quotationLineTotals, quotationTotals, quotationReceiptNumber, validateQuoteNumber } from '../../lib/quotation';
+import { buildPurchaseChanges, classifyActivities, incrementQuoteNumber, normalizeRut, quotationLineTotals, quotationTotals, quotationReceiptNumber, validateQuoteNumber } from '../../lib/quotation';
+import { createQuotationImage } from '../../lib/quotationImage';
+import { copyOrDownloadQuotationImage, downloadQuotationImage } from '../../lib/quotationImageSharing';
 import { quotationStorageKey, readStoredQuotes, writeStoredQuote, deleteStoredQuote } from '../../lib/quotationStorage';
 import { commitInventoryChanges } from '../../lib/inventoryOperations';
 import { lookupProductPrice, PRODUCT_PRICE_LIST } from '../../lib/priceList';
@@ -122,6 +124,8 @@ export default function CotizadorPage() {
   const editVersion = useRef(0);
   const saving = useRef(false);
   const purchasing = useRef(false);
+  const generatingImage = useRef(false);
+  const [imageAction, setImageAction] = useState('');
   const [saveStatus, setSaveStatus] = useState('Borrador sin guardar');
   const [purchaseApplied, setPurchaseApplied] = useState(false);
   const storageKey = quotationStorageKey(currentUser?.uid);
@@ -655,23 +659,28 @@ export default function CotizadorPage() {
     markDirty();
   };
 
-  const copyWhatsApp = async () => {
+  const shareQuoteImage = async (action = 'copy') => {
+    if (generatingImage.current) return;
     setError('');
     try {
       quotationTotals(activeItems);
-      const text = buildWhatsAppQuoteText({
-        quoteNumber,
-        quoteDate,
-        customer,
-        validityDays,
-        items,
-        totals,
-      });
-      await navigator.clipboard.writeText(text);
-      showToast('Resumen copiado para WhatsApp.', 'success');
+      const number = validateQuoteNumber(quoteNumber);
+      generatingImage.current = true;
+      setImageAction(action);
+      const imagePromise = createQuotationImage(buildQuotePayload());
+      const filename = `Cotizacion_${number}.png`;
+      if (action === 'download') {
+        downloadQuotationImage(await imagePromise, filename);
+        showToast('Imagen descargada. Puedes adjuntarla en WhatsApp.', 'success', 6000);
+      } else {
+        const result = await copyOrDownloadQuotationImage(imagePromise, filename);
+        showToast(result === 'copied'
+          ? 'Imagen copiada. Abre el chat de WhatsApp y pega con Ctrl+V.'
+          : 'El navegador no permitió copiar. Se descargó la imagen para adjuntarla en WhatsApp.', result === 'copied' ? 'success' : 'info', 8000);
+      }
     } catch (failure) {
-      showToast(failure.message || 'No se pudo copiar al portapapeles.', 'error');
-    }
+      showToast(failure.message || 'No se pudo generar la imagen. Intenta descargarla o guardar un PDF.', 'error', 6000);
+    } finally { generatingImage.current = false; setImageAction(''); }
   };
 
   const handleExportExcel = () => {
@@ -786,7 +795,9 @@ export default function CotizadorPage() {
               <details className="quote-action-menu" name="quotation-actions">
                 <summary className="btn btn-secondary"><i className="bi bi-send" aria-hidden="true" /> Compartir <i className="bi bi-chevron-down" aria-hidden="true" /></summary>
                 <div className="quote-menu-panel">
-                  <button type="button" onClick={copyWhatsApp} disabled={!activeItems.length}><i className="bi bi-whatsapp" aria-hidden="true" /> Copiar para WhatsApp</button>
+                  <p className="quote-share-hint">{activeItems.length ? 'Comparte la cotización completa como imagen.' : 'Agrega productos para compartir tu cotización.'}</p>
+                  <button type="button" onClick={() => shareQuoteImage('copy')} disabled={!activeItems.length || !!imageAction}><i className="bi bi-whatsapp" aria-hidden="true" /> {imageAction === 'copy' ? 'Preparando imagen…' : 'Copiar imagen para WhatsApp'}</button>
+                  <button type="button" onClick={() => shareQuoteImage('download')} disabled={!activeItems.length || !!imageAction}><i className="bi bi-file-earmark-image" aria-hidden="true" /> {imageAction === 'download' ? 'Preparando imagen…' : 'Descargar imagen PNG'}</button>
                   <button type="button" onClick={handleExportExcel} disabled={!activeItems.length}><i className="bi bi-file-earmark-spreadsheet" aria-hidden="true" /> Descargar Excel</button>
                 </div>
               </details>
@@ -971,6 +982,7 @@ export default function CotizadorPage() {
           </div>
 
           <div className="quote-save-status" role="status" aria-live="polite"><i className="bi bi-cloud-check" aria-hidden="true" /> {saveStatus}</div>
+          {imageAction && <p className="quotation-status-msg" role="status">Preparando la imagen de la cotización…</p>}
           {totalsError && <p className="quotation-error-msg" role="alert">Total provisional: hay filas incompletas o inválidas. {totalsError}</p>}
           {siiError && <p className="quotation-error-msg" role="alert">{siiError} Puedes reintentar o abrir el sitio del SII.</p>}
           {purchaseApplied && <p className="quotation-status-msg">Compra ya aplicada. Para otra venta, duplica la cotización. Guardar e imprimir no descuentan existencias.</p>}
